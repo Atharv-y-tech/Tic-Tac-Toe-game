@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tic Tac Toe</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="container">
+  <h1>🎮 Tic Tac Toe</h1>
+
+  <div class="mode-select">
+    <label><input type="radio" name="mode" value="computer" checked> Player vs Computer</label>
+    <label><input type="radio" name="mode" value="pvp"> Player vs Player</label>
+  </div>
+
+  <div id="board" class="board"></div>
+  <p id="status"></p>
+  <button id="resetBtn">Reset Game</button>
+  <audio id="clickSound" src="https://www.soundjay.com/button/beep-07.mp3"></audio>
+</div>
+
+<script>
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const resetBtn = document.getElementById('resetBtn');
+const clickSound = document.getElementById('clickSound');
+const modeRadios = document.querySelectorAll('input[name="mode"]');
+
+let board = [[' ',' ',' '], [' ',' ',' '], [' ',' ',' ']];
+let current_player = 'X';
+let mode = 'computer';
+
+modeRadios.forEach(radio=>{
+  radio.addEventListener('change', async ()=>{
+    mode = radio.value;
+    await fetch('/set_mode', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({mode})
+    });
+    resetGame();
+  });
+});
+
+function renderBoard(){
+  boardEl.innerHTML = '';
+  for(let i=0;i<3;i++){
+    for(let j=0;j<3;j++){
+      const cell = document.createElement('div');
+      cell.classList.add('cell');
+      cell.dataset.row = i;
+      cell.dataset.col = j;
+      cell.textContent = board[i][j];
+      if(board[i][j]==='X') cell.classList.add('playerX');
+      if(board[i][j]==='O') cell.classList.add('playerO');
+      boardEl.appendChild(cell);
+    }
+  }
+}
+
+async function resetGame(){
+  const res = await fetch('/reset', {method:'POST'});
+  const data = await res.json();
+  board = data.board;
+  renderBoard();
+  statusEl.textContent = mode === 'computer' ? "Your turn (X)" : "Player X's turn";
+}
+
+boardEl.addEventListener('click', async (e)=>{
+  if(!e.target.classList.contains('cell')) return;
+  const row = parseInt(e.target.dataset.row);
+  const col = parseInt(e.target.dataset.col);
+  clickSound.play();
+
+  const res = await fetch('/move',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({row,col})
+  });
+  const data = await res.json();
+  if(res.status===200){
+    board = data.board;
+    renderBoard();
+    if(data.winner){
+      statusEl.textContent = data.winner==='Draw'?"It's a Draw!":`🎉 Player ${data.winner} wins!`;
+      boardEl.classList.add('flash');
+      setTimeout(()=>boardEl.classList.remove('flash'),500);
+    } else {
+      statusEl.textContent = mode==='computer'?"Your turn (X)":`Player ${data.current_player}'s turn`;
+    }
+  } else alert(data.error);
+});
+
+resetBtn.addEventListener('click', resetGame);
+
+resetGame();
+</script>
+</body>
+</html>
